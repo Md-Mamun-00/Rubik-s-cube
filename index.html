@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rubik's Cube Scanner & Solver</title>
+    <!-- Importing Cube.js library for solving logic -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cubejs/1.0.0/cube.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --card-bg: #2d2d2d;
+            --text-color: #ffffff;
+            --accent: #00d2ff;
+            --c-white: #ffffff;
+            --c-red: #b90000;
+            --c-green: #009b48;
+            --c-yellow: #ffd500;
+            --c-orange: #ff5800;
+            --c-blue: #0045ad;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            color: var(--accent);
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .container {
+            max-width: 800px;
+            width: 100%;
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 1rem;
+            transition: 0.2s;
+        }
+
+        .btn-primary { background: var(--accent); color: #000; }
+        .btn-primary:hover { background: #00b8e6; }
+        .btn-secondary { background: #444; color: #fff; }
+        .btn-secondary:hover { background: #555; }
+        .btn-solve { background: #00c853; color: #fff; }
+
+        /* Palette */
+        .palette {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .color-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 2px solid #555;
+            cursor: pointer;
+        }
+        .color-btn.selected {
+            border-color: #fff;
+            transform: scale(1.1);
+            box-shadow: 0 0 10px rgba(255,255,255,0.5);
+        }
+
+        /* Cube Map Layout */
+        .cube-map {
+            display: grid;
+            grid-template-columns: repeat(4, 96px); /* 3 cells * 32px */
+            grid-template-rows: repeat(3, 96px);
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .face {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            border: 2px solid #444;
+            width: 96px;
+            height: 96px;
+        }
+
+        .cell {
+            border: 1px solid #222;
+            background-color: #777;
+            cursor: pointer;
+        }
+
+        /* Positioning Faces in the Cross Pattern */
+        #face-U { grid-column: 2; grid-row: 1; } /* Up */
+        #face-L { grid-column: 1; grid-row: 2; } /* Left */
+        #face-F { grid-column: 2; grid-row: 2; } /* Front */
+        #face-R { grid-column: 3; grid-row: 2; } /* Right */
+        #face-B { grid-column: 4; grid-row: 2; } /* Back */
+        #face-D { grid-column: 2; grid-row: 3; } /* Down */
+
+        .face-label {
+            position: absolute;
+            color: rgba(255,255,255,0.5);
+            font-size: 12px;
+            pointer-events: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 96px;
+            height: 96px;
+            text-transform: uppercase;
+            font-weight: bold;
+        }
+
+        /* Results */
+        .result-area {
+            background: #222;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            min-height: 50px;
+        }
+        .steps {
+            font-family: monospace;
+            color: var(--accent);
+            font-size: 1.1rem;
+            line-height: 1.5;
+            word-wrap: break-word;
+        }
+
+        /* Camera Modal */
+        #camera-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 100;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #video-feed {
+            width: 300px;
+            height: 300px;
+            background: #000;
+            border: 2px solid var(--accent);
+            object-fit: cover;
+        }
+        .overlay-grid {
+            position: absolute;
+            width: 300px;
+            height: 300px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            pointer-events: none;
+        }
+        .overlay-cell {
+            border: 1px dashed rgba(255,255,255,0.6);
+        }
+        .camera-controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 20px;
+        }
+
+        /* Responsive */
+        @media (max-width: 600px) {
+            .cube-map {
+                transform: scale(0.8);
+                margin: -20px 0;
+            }
+            .container { padding: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Rubik's Solver</h1>
+        
+        <div class="controls">
+            <button class="btn-primary" onclick="openCamera()">📷 Scan Cube</button>
+            <button class="btn-secondary" onclick="resetCube()">Reset</button>
+            <button class="btn-solve" onclick="solveCube()">🧩 Solve Cube</button>
+        </div>
+
+        <div class="palette">
+            <!-- Colors corresponding to standard Rubik's scheme -->
+            <div class="color-btn" style="background:var(--c-white)" onclick="selectColor('U')" title="Up (White)"></div>
+            <div class="color-btn" style="background:var(--c-red)" onclick="selectColor('R')" title="Right (Red)"></div>
+            <div class="color-btn" style="background:var(--c-green)" onclick="selectColor('F')" title="Front (Green)"></div>
+            <div class="color-btn" style="background:var(--c-yellow)" onclick="selectColor('D')" title="Down (Yellow)"></div>
+            <div class="color-btn" style="background:var(--c-orange)" onclick="selectColor('L')" title="Left (Orange)"></div>
+            <div class="color-btn" style="background:var(--c-blue)" onclick="selectColor('B')" title="Back (Blue)"></div>
+        </div>
+
+        <div style="text-align:center; color:#888; margin-bottom:10px;">
+            Click a color above, then paint the grid below.
+            <br>
+            <small>Ensure the center piece of each face matches standard orientation (U:White, F:Green, etc)</small>
+        </div>
+
+        <div class="cube-map">
+            <!-- The order here matters for the library: U, R, F, D, L, B -->
+            <!-- We display them in a net: U on top, L F R B in middle, D bottom -->
+            
+            <div id="face-U" class="face"></div>
+            <div id="face-L" class="face"></div>
+            <div id="face-F" class="face"></div>
+            <div id="face-R" class="face"></div>
+            <div id="face-B" class="face"></div>
+            <div id="face-D" class="face"></div>
+        </div>
+
+        <div class="result-area">
+            <h3>Solution:</h3>
+            <div id="solution-text" class="steps">Steps will appear here...</div>
+            <div id="step-count" style="margin-top:5px; color:#aaa;"></div>
+        </div>
+    </div>
+
+    <!-- Camera Modal -->
+    <div id="camera-modal">
+        <h2 style="color:white">Scan Face: <span id="scan-instruction">UP (White Center)</span></h2>
+        <div style="position: relative;">
+            <video id="video-feed" autoplay playsinline></video>
+            <div class="overlay-grid" id="overlay-grid">
+                <!-- 9 cells generated by JS -->
+            </div>
+        </div>
+        <div class="camera-controls">
+            <button class="btn-secondary" onclick="closeCamera()">Cancel</button>
+            <button class="btn-primary" onclick="captureFace()">Capture</button>
+        </div>
+        <canvas id="scan-canvas" width="300" height="300" style="display:none;"></canvas>
+    </div>
+
+    <script>
+        // --- 1. State Management ---
+        // Standard Colors
+        const COLORS = {
+            'U': '#ffffff', // Up - White
+            'R': '#b90000', // Right - Red
+            'F': '#009b48', // Front - Green
+            'D': '#ffd500', // Down - Yellow
+            'L': '#ff5800', // Left - Orange
+            'B': '#0045ad'  // Back - Blue
+        };
+
+        const FACE_ORDER = ['U', 'R', 'F', 'D', 'L', 'B']; // Order required by solver
+        const DISPLAY_ORDER = ['U', 'L', 'F', 'R', 'B', 'D']; // Order for HTML generation
+
+        // Initialize state (all gray initially)
+        let cubeState = {};
+        FACE_ORDER.forEach(f => {
+            cubeState[f] = Array(9).fill('U'); // Default to White to prevent nulls, user must paint
+        });
+
+        // Current painting color
+        let selectedColorChar = 'U';
+        
+        // --- 2. UI Initialization ---
+        function initGrid() {
+            DISPLAY_ORDER.forEach(face => {
+                const faceDiv = document.getElementById(`face-${face}`);
+                faceDiv.innerHTML = '';
+                
+                // Add label overlay
+                const label = document.createElement('div');
+                label.className = 'face-label';
+                label.innerText = face;
+                faceDiv.appendChild(label);
+
+                for (let i = 0; i < 9; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.face = face;
+                    cell.dataset.index = i;
+                    cell.onclick = () => paintCell(face, i);
+                    
+                    // Set center pieces explicitly (immutable ideally, but editable for correction)
+                    if (i === 4) {
+                        cubeState[face][i] = face; // Force center to be correct color logic
+                        cell.style.backgroundColor = COLORS[face];
+                        cell.style.border = "2px solid #000";
+                    } else {
+                        // Default visualize
+                        cell.style.backgroundColor = '#333';
+                    }
+                    faceDiv.appendChild(cell);
+                }
+            });
+            updateGridVisuals();
+        }
+
+        function selectColor(char) {
+            selectedColorChar = char;
+            document.querySelectorAll('.color-btn').forEach(btn => btn.classList.remove('selected'));
+            // Visual feedback finding the button with that color
+            const colorCode = COLORS[char];
+            // Simple way to highlight:
+            event.target.classList.add('selected');
+        }
+
+        function paintCell(face, index) {
+            // Update state
+            cubeState[face][index] = selectedColorChar;
+            updateGridVisuals();
+        }
+
+        function updateGridVisuals() {
+            FACE_ORDER.forEach(face => {
+                const cells = document.querySelectorAll(`#face-${face} .cell`);
+                cubeState[face].forEach((colorChar, idx) => {
+                    cells[idx].style.backgroundColor = COLORS[colorChar];
+                });
+            });
+        }
+
+        function resetCube() {
+            FACE_ORDER.forEach(f => {
+                cubeState[f] = Array(9).fill(null);
+                // Reset centers
+                cubeState[f][4] = f; 
+            });
+            initGrid();
+            document.getElementById('solution-text').innerText = "Ready to solve...";
+            document.getElementById('step-count').innerText = "";
+        }
+
+        // --- 3. Camera / Scanning Logic ---
+        let stream = null;
+        let currentScanFaceIndex = 0;
+
+        async function openCamera() {
+            try {
+                const video = document.getElementById('video-feed');
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'environment' } 
+                });
+                video.srcObject = stream;
+                document.getElementById('camera-modal').style.display = 'flex';
+                
+                // Reset scan sequence
+                currentScanFaceIndex = 0;
+                updateScanInstruction();
+                
+                // Build overlay grid
+                const overlay = document.getElementById('overlay-grid');
+                overlay.innerHTML = '';
+                for(let i=0; i<9; i++) {
+                    let d = document.createElement('div');
+                    d.className = 'overlay-cell';
+                    overlay.appendChild(d);
+                }
+
+            } catch (err) {
+                alert("Camera access denied or not available. Please use manual entry.");
+                console.error(err);
+            }
+        }
+
+        function closeCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+            document.getElementById('camera-modal').style.display = 'none';
+        }
+
+        function updateScanInstruction() {
+            if (currentScanFaceIndex < FACE_ORDER.length) {
+                const f = FACE_ORDER[currentScanFaceIndex];
+                let colorName = "";
+                if(f==='U') colorName="White";
+                if(f==='R') colorName="Red";
+                if(f==='F') colorName="Green";
+                if(f==='D') colorName="Yellow";
+                if(f==='L') colorName="Orange";
+                if(f==='B') colorName="Blue";
+                
+                document.getElementById('scan-instruction').innerText = `${f} Face (${colorName} Center)`;
+            } else {
+                closeCamera();
+                alert("Scanning complete! Please verify colors manually if needed.");
+            }
+        }
+
+        function captureFace() {
+            const video = document.getElementById('video-feed');
+            const canvas = document.getElementById('scan-canvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Draw current video frame to canvas
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            // Sample 9 points
+            // Grid is 3x3. We sample the center of each cell.
+            const stepX = canvas.width / 3;
+            const stepY = canvas.height / 3;
+            
+            const currentFace = FACE_ORDER[currentScanFaceIndex];
+            const detectedColors = [];
+
+            for (let row = 0; row < 3; row++) {
+                for (let col = 0; col < 3; col++) {
+                    const x = Math.floor((col * stepX) + (stepX / 2));
+                    const y = Math.floor((row * stepY) + (stepY / 2));
+                    const pixel = ctx.getImageData(x, y, 1, 1).data; // [R, G, B, A]
+                    
+                    const matchedChar = matchColor(pixel[0], pixel[1], pixel[2]);
+                    detectedColors.push(matchedChar);
+                }
+            }
+
+            // Update State
+            cubeState[currentFace] = detectedColors;
+            
+            // Force center to be correct for the face we asked for (correction logic)
+            cubeState[currentFace][4] = currentFace; 
+
+            updateGridVisuals();
+            
+            currentScanFaceIndex++;
+            updateScanInstruction();
+        }
+
+        // Basic Euclidean Distance Color Matcher
+        function matchColor(r, g, b) {
+            // Approximate RGB values for standard cube colors (adjust based on lighting)
+            const targets = [
+                { id: 'U', r: 255, g: 255, b: 255 }, // White
+                { id: 'R', r: 200, g: 0, b: 0 },     // Red
+                { id: 'F', r: 0, g: 155, b: 72 },    // Green
+                { id: 'D', r: 255, g: 213, b: 0 },   // Yellow
+                { id: 'L', r: 255, g: 88, b: 0 },    // Orange
+                { id: 'B', r: 0, g: 70, b: 173 }     // Blue
+            ];
+
+            let minDist = Infinity;
+            let closest = 'U';
+
+            targets.forEach(t => {
+                // Simple distance
+                const dist = Math.sqrt(
+                    Math.pow(t.r - r, 2) + 
+                    Math.pow(t.g - g, 2) + 
+                    Math.pow(t.b - b, 2)
+                );
+                if (dist < minDist) {
+                    minDist = dist;
+                    closest = t.id;
+                }
+            });
+            return closest;
+        }
+
+        // --- 4. Solver Logic ---
+        function solveCube() {
+            const out = document.getElementById('solution-text');
+            const count = document.getElementById('step-count');
+            out.innerText = "Calculating...";
+            
+            // 1. Construct string for solver
+            // Format: UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB
+            let inputString = "";
+            let isValid = true;
+            
+            FACE_ORDER.forEach(f => {
+                cubeState[f].forEach(cell => {
+                    if(!cell) isValid = false;
+                    inputString += cell;
+                });
+            });
+
+            if(!isValid) {
+                out.innerText = "Error: Some cells are empty. Please paint the whole cube.";
+                return;
+            }
+
+            // 2. Use Cube.js library
+            if (typeof Cube === 'undefined') {
+                out.innerText = "Error: Solver library not loaded. Check internet connection.";
+                return;
+            }
+
+            // The library runs asynchronously to init tables
+            setTimeout(() => {
+                try {
+                    const cube = new Cube();
+                    Cube.initSolver(); // Initialize tables
+                    
+                    // Input validation logic (basic)
+                    const result = cube.solve(inputString);
+                    
+                    if (result.includes("Error")) {
+                        out.innerText = "Invalid Cube State! Please check colors (e.g., 2 centers of same color, impossible corners).";
+                    } else {
+                        // Clean up steps
+                        let steps = result.trim();
+                        if(steps === "") steps = "Already Solved!";
+                        
+                        out.innerText = steps;
+                        
+                        const moveCount = steps === "Already Solved!" ? 0 : steps.split(' ').length;
+                        count.innerText = `Total Steps: ${moveCount}`;
+                    }
+                } catch (e) {
+                    out.innerText = "Unsolvable configuration. Please reset and check manual input carefully.";
+                    console.error(e);
+                }
+            }, 100);
+        }
+
+        // Initialize
+        initGrid();
+        
+        // Select White by default
+        selectColor('U');
+        // Visually select the white button
+        document.querySelector('.color-btn').classList.add('selected');
+
+    </script>
+</body>
+</html>
+
